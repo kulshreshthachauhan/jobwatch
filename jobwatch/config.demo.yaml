@@ -1,0 +1,13 @@
+app:
+  base_url: http://127.0.0.1:8000
+  poll_interval_seconds: 15
+  db_path: demo.db   # demo only - uses tools/mock_databricks.py
+  secret_key: demo-secret-change-me
+smtp:
+  dry_run: true
+  outbox_dir: outbox
+workspaces:
+  - name: mock-workspace
+    host: http://127.0.0.1:8999
+    auth: {type: pat, token: demo-token}
+    alert_emails: [team-lead@eucloid.com]

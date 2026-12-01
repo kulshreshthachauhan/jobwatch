@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobWatch</title>{% include "base.css.html" %}</head>
+<body>
+<header>
+  <h1>JobWatch &middot; Databricks job monitor</h1>
+  {% for w in s.workspaces %}
+    <span class="pill {{ 'p-red' if w.error else 'p-green' }}" title="{{ w.error or ('Last poll ' ~ w.last_poll) }}">{{ w.name }}{% if w.error %} &middot; error{% endif %}</span>
+  {% endfor %}
+  <span class="sp"></span>
+  <span class="muted">signed in as {{ user }}</span>
+  <form method="post" action="/poll"><button>Refresh now</button></form>
+</header>
+<main>
+{% if msg %}<div class="msg">{{ msg }}</div>{% endif %}
+{% for w in s.workspaces if w.error %}<div class="msg" style="background:var(--redbg);color:var(--red)">{{ w.name }}: {{ w.error }}</div>{% endfor %}
+
+<div class="kpis">
+  <div class="kpi"><span>Running now</span><b>{{ s.active|length }}</b></div>
+  <div class="kpi"><span>Over runtime limit</span><b style="color:{{ 'var(--red)' if s.over_count else 'inherit' }}">{{ s.over_count }}</b></div>
+  <div class="kpi"><span>Triggers awaiting approval</span><b style="color:{{ 'var(--amber)' if s.pending_count else 'inherit' }}">{{ s.pending_count }}</b></div>
+  <div class="kpi"><span>Workspaces</span><b>{{ s.workspaces|length }}</b></div>
+</div>
+
+<p class="muted" style="margin:-6px 0 14px">Cost:
+{% for w in s.workspaces %}<b>{{ w.name }}</b> &ndash; {{ w.cost.msg }}{% if not loop.last %} &nbsp;&middot;&nbsp; {% endif %}{% endfor %}</p>
+
+<section><h2>Running jobs</h2>
+{% if s.active %}<div class="scroll"><table>
+<tr><th>Job</th><th>Workspace</th><th>Trigger</th><th>Started</th><th>Runtime vs limit</th><th>Limit source</th><th>Compute &amp; cost so far</th><th></th></tr>
+{% for r in s.active %}
+<tr>
+  <td><b>{{ r.job_name }}</b><div class="muted">run {{ r.run_id }}{% if r.run_page_url %} &middot; <a href="{{ r.run_page_url }}" target="_blank">open</a>{% endif %}</div></td>
+  <td>{{ r.workspace }}</td><td><span class="pill p-grey">{{ r.trigger or '-' }}</span></td>
+  <td class="muted">{{ r.started_fmt }}</td>
+  <td>{% set c = 'var(--red)' if r.pct >= 100 else ('var(--amber)' if r.pct >= 80 else 'var(--green)') %}
+      <span class="bar"><i style="width:{{ [r.pct,100]|min }}%;background:{{ c }}"></i></span>
+      <b style="color:{{ c }}">{{ r.elapsed_fmt }}</b> <span class="muted">/ {{ r.threshold_fmt }}</span></td>
+  <td class="muted">{{ r.threshold_src }}</td>
+  <td class="wrap"><span class="muted">{{ r.cost.compute.label }}</span><br>
+    {% if r.cost.available %}{% if r.cost.so_far %}<b>~{{ r.cost.so_far }}</b> <span class="muted">({{ r.cost.per_hour }}/h)</span>{% else %}<span class="muted">no cost history yet</span>{% endif %}
+    {% else %}<span class="muted">cost not available</span>{% endif %}</td>
+  <td><form method="post" action="/runs/{{ r.workspace }}/{{ r.run_id }}/cancel" onsubmit="return confirm('Stop run {{ r.run_id }} of {{ r.job_name|e }}?')">
+      <input type="hidden" name="job_id" value="{{ r.job_id or '' }}"><button class="danger">Stop</button></form></td>
+</tr>{% endfor %}
+</table></div>{% else %}<div class="empty">No runs in progress.</div>{% endif %}
+</section>
+
+<section><h2>Jobs, triggers &amp; runtime limits</h2>
+{% if s.jobs %}<div class="scroll"><table>
+<tr><th>Job</th><th>Compute &amp; cost</th><th>Trigger</th><th>Trigger status</th><th>Runs / last hr</th><th>Runtime limit</th><th>Set limit (min)</th><th>Actions</th></tr>
+{% for j in s.jobs %}
+<tr>
+  <td class="wrap"><b>{{ j.name }}</b><div class="muted">#{{ j.job_id }} &middot; owner:
+    {% if j.recipients %}{{ j.recipients|join(', ') }} <span title="how the owner was found">({{ j.owner_source }})</span>
+    {% else %}<span style="color:var(--amber)">unknown - add an 'owner' tag</span>{% endif %}
+    &middot; {{ j.workspace }}</div></td>
+  <td class="wrap">{% set c = j.cost %}
+    <b>{{ c.compute.label }}</b>
+    {% if c.compute.tasks|length > 1 %}<div class="muted">{% for t in c.compute.tasks %}{{ t.task }}: {{ t.label }}<br>{% endfor %}</div>{% endif %}
+    {% if c.available %}
+      {% if c.last %}<div>Last run <b>{{ c.last }}</b> &middot; 30 days <b>{{ c.total_30d }}</b> <span class="muted">(list price)</span></div>
+      {% if c.billing_mode %}<div class="muted">Billed as: {{ c.billing_mode }}</div>{% endif %}
+      {% else %}<div class="muted">No cost history yet</div>{% endif %}
+    {% else %}<div class="muted">Cost: {{ c.status }}</div>{% endif %}
+    {% for tip in c.compute.tips %}<div style="color:var(--amber);font-size:12px">Tip: {{ tip }}</div>{% endfor %}
+  </td>
+  <td class="wrap muted">{{ j.trigger_desc or ('none' if not j.has_trigger else '') }}</td>
+  <td>{% set st = j.approval_status %}
+    <span class="pill {{ {'pending':'p-amber','approved':'p-green','rejected':'p-red'}.get(st,'p-grey') }}">{{ st }}</span>
+    {% if j.approval_by %}<div class="muted">by {{ j.approval_by }}</div>{% endif %}</td>
+  <td>{{ j.runs_last_hour }}</td>
+  <td>{{ j.threshold_fmt }} <div class="muted">{{ j.threshold_src }}</div></td>
+  <td><form method="post" action="/jobs/{{ j.workspace }}/{{ j.job_id }}/threshold">
+      <input type="number" name="minutes" min="1" step="1" value="{{ (j.threshold_override_min|int) if j.threshold_override_min else '' }}" placeholder="auto">
+      <button>Save</button></form></td>
+  <td class="actions">
+    {% if not j.has_trigger and st == 'none' %}<span class="muted">no trigger</span>{% else %}
+    {% if st != 'approved' %}<form method="post" action="/jobs/{{ j.workspace }}/{{ j.job_id }}/approve"><button class="ok">Approve</button></form>{% endif %}
+    {% if st != 'rejected' %}<form method="post" action="/jobs/{{ j.workspace }}/{{ j.job_id }}/reject" onsubmit="return confirm('Stop all active runs of {{ j.name|e }} and pause its trigger?')"><button class="danger" title="Stop active runs and pause the trigger">Reject</button></form>{% endif %}
+    {% if st in ('approved','rejected') %}<form method="post" action="/jobs/{{ j.workspace }}/{{ j.job_id }}/reset"><button>Reset</button></form>{% endif %}{% endif %}
+  </td>
+</tr>{% endfor %}
+</table></div>{% else %}<div class="empty">No jobs recorded yet. They appear after the first poll.</div>{% endif %}
+</section>
+
+<section><h2>Recent alerts</h2>
+{% if s.alerts %}<div class="scroll"><table>
+<tr><th>Time</th><th>Type</th><th>Message</th><th>Sent to</th><th>Status</th><th>Email</th></tr>
+{% for a in s.alerts %}
+<tr><td class="muted">{{ a.created_fmt }}</td>
+<td><span class="pill {{ {'critical':'p-red','loop':'p-red','warning':'p-amber','trigger':'p-blue'}.get(a.kind,'p-grey') }}">{{ a.kind }}</span></td>
+<td class="wrap">{{ a.message }}</td>
+<td class="muted wrap">{{ a.recipients_list|join(', ') }}{% if a.routed %} <span class="pill p-grey">{{ a.routed }}</span>{% endif %}</td>
+<td>{% if a.acked_by %}<span class="pill p-green" title="{{ a.acked_by }}">handled by {{ a.acked_by.split(' (')[0].split('@')[0] }}</span>
+    {% elif a.escalated == 1 %}<span class="pill p-red">escalated to lead</span>
+    {% elif a.escalated == 2 %}<span class="pill p-grey">resolved</span>
+    {% elif a.kind in ('trigger','critical','loop') %}<span class="pill p-amber">waiting for owner</span>{% else %}<span class="muted">-</span>{% endif %}</td>
+<td>{% if a.sent == 1 %}<span class="pill p-green">sent</span>{% elif a.sent == -1 %}<span class="pill p-red" title="SMTP failed or no recipients">failed</span>{% else %}<span class="pill p-grey">-</span>{% endif %}</td></tr>
+{% endfor %}</table></div>{% else %}<div class="empty">No alerts yet.</div>{% endif %}
+</section>
+
+<section><h2>Audit log</h2>
+{% if s.audit %}<div class="scroll"><table>
+<tr><th>Time</th><th>Who</th><th>Action</th><th>Workspace</th><th>Job</th><th>Run</th><th>Detail</th></tr>
+{% for a in s.audit %}<tr><td class="muted">{{ a.ts_fmt }}</td><td>{{ a.actor }}</td><td>{{ a.action }}</td><td>{{ a.workspace }}</td>
+<td>{{ a.job_id or '' }}</td><td>{{ a.run_id or '' }}</td><td class="wrap muted">{{ a.detail }}</td></tr>{% endfor %}
+</table></div>{% else %}<div class="empty">Nothing yet.</div>{% endif %}
+</section>
+</main>
+<script>
+// auto-refresh every 30s unless the user is typing a threshold
+setInterval(function(){ if(!document.activeElement || document.activeElement.tagName!=='INPUT'){ location.href='/'; } }, 30000);
+</script>
+</body></html>

@@ -1,0 +1,64 @@
+# Copy to config.yaml. Secrets come from .env via ${VAR} - never put tokens in this file.
+app:
+  base_url: http://localhost:8000      # used in email buttons; change when hosted on a server
+  poll_interval_seconds: 60
+  db_path: jobwatch.db
+  secret_key: ${JOBWATCH_SECRET}       # signs the email action links
+  action_link_ttl_hours: 72
+  dashboard_users:                     # HTTP basic login; remove to disable login (local only)
+    admin: ${DASHBOARD_PASSWORD}
+
+smtp:
+  host: smtp.office365.com             # Gmail: smtp.gmail.com (use an App Password)
+  port: 587
+  username: ${SMTP_USER}
+  password: ${SMTP_PASSWORD}
+  from_addr: ${SMTP_USER}
+  use_tls: true
+  dry_run: true                        # true = write emails to ./outbox as HTML instead of sending
+
+defaults:
+  max_runtime_minutes: 120             # limit for brand-new jobs with no history
+  warn_at_percent: 80                  # early warning before the limit
+  adaptive:                            # once a job has history, limit = p95 x multiplier
+    enabled: true
+    min_runs: 3
+    multiplier: 1.5
+    floor_minutes: 15
+  loop_detection:
+    enabled: true
+    max_runs_per_hour: 6
+  watched_triggers: [PERIODIC, FILE_ARRIVAL, TABLE, CONTINUOUS, CONTINUOUS_RESTART, RUN_JOB_TASK]
+  auto_cancel_grace_minutes: null      # e.g. 30 = auto-stop 30 min after crossing the limit
+  backfill_days: 7                     # import run history on first connect (no alerts sent)
+  routing: owner                       # owner = alerts only to the job's owner; managers = old behaviour
+  escalate_after_minutes: 30           # owner silent this long -> email the leads (alert_emails); null = never
+  default_email_domain: eucloid.com    # lets a job tag say owner=kulshreshtha instead of the full email
+  cost:                                # optional cost figures from system.billing
+    enabled: auto                      # auto = try; shows "Not available (no system table access)" if denied; false = off
+    warehouse_id: null                 # null = pick a SQL warehouse automatically
+    refresh_minutes: 180               # how often to re-read billing data
+
+# Optional: a job tagged team=<name> alerts these people
+teams:
+  amagi-data: [person1@eucloid.com, person2@eucloid.com]
+
+workspaces:
+  - name: client-a-dev
+    host: https://adb-1234567890123456.7.azuredatabricks.net
+    auth:
+      type: pat                        # personal access token
+      token: ${CLIENT_A_TOKEN}
+    alert_emails: [team-lead@eucloid.com]   # project lead(s): escalations, owner-unknown alerts, onboarding summary
+    use_job_permissions: true          # only used with routing: managers
+    expand_groups: false               # only used with routing: managers
+    overrides:                         # optional per-workspace changes to 'defaults'
+      max_runtime_minutes: 90
+
+  # - name: client-b-prod
+  #   host: https://dbc-xxxx.cloud.databricks.com
+  #   auth:
+  #     type: oauth_m2m                # service principal (recommended for long-term use)
+  #     client_id: ${CLIENT_B_SP_ID}
+  #     client_secret: ${CLIENT_B_SP_SECRET}
+  #   alert_emails: [ops@eucloid.com]

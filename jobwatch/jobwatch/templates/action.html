@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JobWatch action</title>{% include "base.css.html" %}</head>
+<body><main style="max-width:620px">
+<section><h2>JobWatch &middot; confirm action</h2>
+<div style="padding:16px">
+  <p><b>{{ label }}</b></p>
+  <table>
+    <tr><td class="muted">Workspace</td><td>{{ d.ws }}</td></tr>
+    {% if job %}<tr><td class="muted">Job</td><td><b>{{ job.name }}</b> (#{{ job.job_id }})</td></tr>
+    <tr><td class="muted">Current trigger status</td><td>{{ job.approval_status }}</td></tr>{% endif %}
+    {% if d.run %}<tr><td class="muted">Run</td><td>{{ d.run }}</td></tr>{% endif %}
+    <tr><td class="muted">You</td><td>{{ d.to }}</td></tr>
+  </table>
+  {% if note and not done %}<div class="msg" style="margin-top:14px">{{ note }}</div>{% endif %}
+  {% if done %}<div class="msg" style="margin-top:14px">{{ done }}</div>
+  {% elif error %}<div class="msg" style="margin-top:14px;background:var(--redbg);color:var(--red)">Failed: {{ error }}</div>
+  {% else %}
+  <form method="post" style="display:block;margin-top:16px">
+    <button class="{{ 'ok' if d.act in ('approve', 'ack') else 'danger' }}" style="padding:9px 18px">Confirm</button>
+  </form>{% endif %}
+  <p class="muted" style="margin-top:16px"><a href="/">Open dashboard</a></p>
+</div></section></main></body></html>

@@ -1,0 +1,27 @@
+   app:
+     base_url: http://localhost:8000
+     poll_interval_seconds: 30
+     db_path: jobwatch.db
+     secret_key: ${JOBWATCH_SECRET}
+     dashboard_users:
+       admin: ${DASHBOARD_PASSWORD}
+   smtp:
+     host: smtp.gmail.com
+     port: 587
+     username: ${SMTP_USER}
+     password: ${SMTP_PASSWORD}
+     from_addr: ${SMTP_USER}
+     use_tls: true
+     dry_run: false
+   defaults:
+     max_runtime_minutes: 5
+     loop_detection:
+       enabled: true
+       max_runs_per_hour: 4
+   workspaces:
+     - name: my-free-edition
+       host: https://dbc-f9490ffa-3177.cloud.databricks.com
+       auth:
+         type: pat
+         token: ${DATABRICKS_TOKEN}
+       alert_emails: [kulshreshthachauhan12@gmail.com]
